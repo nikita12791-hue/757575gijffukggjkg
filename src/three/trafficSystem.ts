@@ -325,12 +325,17 @@ export function createKyivPopulation(
       [468.0, 456],
       [276.0, 456],
     ],
-    // 14: Full Obolon & Park Natalka waterfront loop
+    // 14: Obolon & Park Natalka asphalt road loop (strictly on x=52..64 obolonRoad & z=446!)
     [
-      [27.5, 446],
-      [64.0, 446],
-      [64.0, 562],
-      [27.5, 562],
+      [29.6, 444.2],
+      [60.0, 444.2],
+      [60.0, 562],
+      [56.0, 562],
+      [56.0, 447.8],
+      [29.6, 447.8],
+      [29.6, 408],
+      [25.5, 408],
+      [25.5, 444.2],
     ],
     // 15: Center <-> Demiivska <-> Ocean Plaza <-> ЖК «Веселка» <-> Respublika Park south corridor
     [
@@ -371,56 +376,67 @@ export function createKyivPopulation(
       [468.0, 578],
       [276.0, 578],
     ],
-    // 19: VDNG Winter Country avenue shuttle
+    // 19: VDNG Winter Country avenue loop (proper right-hand lane separation)
     [
-      [-130.0, -345],
-      [-40.0, -345],
-      [-40.0, -384],
-      [-40.0, -345],
+      [-130.0, -342.4],
+      [-42.0, -342.4],
+      [-42.0, -381.0],
+      [-38.0, -381.0],
+      [-38.0, -347.6],
+      [-130.0, -347.6],
     ],
-    // 20: Central Railway Station (Vokzalna) avenue shuttle
+    // 20: Central Railway Station (Vokzalna) avenue loop (proper right-hand lane separation)
     [
-      [-182.0, -175],
-      [-40.0, -175],
-      [-40.0, -152],
-      [-40.0, -246],
-      [-40.0, -175],
+      [-182.0, -172.6],
+      [-42.0, -172.6],
+      [-42.0, -152.0],
+      [-38.0, -152.0],
+      [-38.0, -244.0],
+      [-42.0, -244.0],
+      [-42.0, -177.4],
+      [-182.0, -177.4],
     ],
     // 21: Zhuliany Airport <-> Center avenue
     [
-      [-268.0, -268],
-      [-40.0, -268],
-      [-40.0, -246],
+      [-268.0, -265.8],
+      [-42.0, -265.8],
+      [-42.0, -246],
       [27.5, -246],
       [27.5, -318],
-      [-40.0, -318],
-      [-40.0, -268],
+      [-42.0, -318],
+      [-42.0, -270.2],
+      [-268.0, -270.2],
     ],
-    // 22: Victory Square / National Circus avenues
+    // 22: Victory Square / National Circus avenues (clean lane offsets)
     [
-      [-352.0, -64],
-      [-244.0, -64],
-      [-318.0, -64],
-      [-318.0, -130],
-      [-318.0, 8],
-      [-318.0, -64],
+      [-352.0, -61.8],
+      [-244.0, -61.8],
+      [-244.0, -66.2],
+      [-315.8, -66.2],
+      [-315.8, -130.0],
+      [-320.2, -130.0],
+      [-320.2, 8.0],
+      [-315.8, 8.0],
+      [-315.8, -61.8],
+      [-352.0, -61.8],
     ],
-    // 23: Kyiv Zoo <-> Podil avenue
+    // 23: Kyiv Zoo <-> Podil avenue (reaches Zoo entrance gate with right-hand lane separation)
     [
-      [-178.0, 244],
-      [-70.0, 244],
+      [-202.0, 246.4],
+      [-70.0, 246.4],
       [-70.0, 198],
       [-26.0, 198],
-      [-26.0, 244],
-      [-70.0, 244],
+      [-26.0, 241.6],
+      [-202.0, 241.6],
     ],
-    // 24: Pushcha-Vodytsia <-> Pochaina <-> Naberezhna corridor
+    // 24: Pushcha-Vodytsia <-> Pochaina <-> Naberezhna corridor (proper lane separation)
     [
-      [-216.0, 446],
-      [27.5, 446],
-      [27.5, 408],
+      [-216.0, 448.0],
+      [25.5, 448.0],
+      [25.5, 408],
       [-98.0, 408],
-      [-98.0, 446],
+      [-98.0, 444.0],
+      [-216.0, 444.0],
     ],
     // 25: Boryspil Airport terminal shuttle road (z=186)
     [
@@ -2523,12 +2539,6 @@ export function createKyivPopulation(
         const ux = (bx - ax) / segLen;
         const uz = (bz - az) / segLen;
 
-        const targetHeading = Math.atan2(-ux, -uz);
-        let diff = targetHeading - c.heading;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        c.heading += diff * Math.min(1, dt * 8.5);
-
         const fx = ux;
         const fz = uz;
         let desiredSpeed = c.maxSpeed;
@@ -2625,8 +2635,58 @@ export function createKyivPopulation(
         const [nbx, nbz] = c.waypoints[(c.segIdx + 1) % c.waypoints.length];
         const nux = (nbx - nax) / nLen;
         const nuz = (nbz - naz) / nLen;
-        c.x = nax + nux * c.segDist;
-        c.z = naz + nuz * c.segDist;
+        // Smooth quadratic Bezier corner steering so cars arc gracefully instead of snapping at 90° vertices
+        const nCount = c.waypoints.length;
+        let posX = nax + nux * c.segDist;
+        let posZ = naz + nuz * c.segDist;
+        let dirX = nux;
+        let dirZ = nuz;
+        const prevIdx = (c.segIdx - 1 + nCount) % nCount;
+        const nextIdx = (c.segIdx + 1) % nCount;
+        const prevLen = c.segLengths[prevIdx];
+        const nextLen = c.segLengths[nextIdx];
+        const enterR = Math.min(4.8, prevLen * 0.28, nLen * 0.28);
+        const exitR = Math.min(4.8, nLen * 0.28, nextLen * 0.28);
+        if (c.segDist < enterR && enterR > 0.5) {
+          const [pax, paz] = c.waypoints[prevIdx];
+          const pux = (nax - pax) / prevLen;
+          const puz = (naz - paz) / prevLen;
+          if (pux * nux + puz * nuz > -0.4) {
+            const t = 0.5 + c.segDist / (2 * enterR);
+            const mt = 1 - t;
+            const p0x = nax - pux * enterR;
+            const p0z = naz - puz * enterR;
+            const p2x = nax + nux * enterR;
+            const p2z = naz + nuz * enterR;
+            posX = mt * mt * p0x + 2 * mt * t * nax + t * t * p2x;
+            posZ = mt * mt * p0z + 2 * mt * t * naz + t * t * p2z;
+            dirX = 2 * mt * (nax - p0x) + 2 * t * (p2x - nax);
+            dirZ = 2 * mt * (naz - p0z) + 2 * t * (p2z - naz);
+          }
+        } else if (nLen - c.segDist < exitR && exitR > 0.5) {
+          const [ncx, ncz] = c.waypoints[(nextIdx + 1) % nCount];
+          const qx = (ncx - nbx) / nextLen;
+          const qz = (ncz - nbz) / nextLen;
+          if (nux * qx + nuz * qz > -0.4) {
+            const t = (c.segDist - (nLen - exitR)) / (2 * exitR);
+            const mt = 1 - t;
+            const p0x = nbx - nux * exitR;
+            const p0z = nbz - nuz * exitR;
+            const p2x = nbx + qx * exitR;
+            const p2z = nbz + qz * exitR;
+            posX = mt * mt * p0x + 2 * mt * t * nbx + t * t * p2x;
+            posZ = mt * mt * p0z + 2 * mt * t * nbz + t * t * p2z;
+            dirX = 2 * mt * (nbx - p0x) + 2 * t * (p2x - nbx);
+            dirZ = 2 * mt * (nbz - p0z) + 2 * t * (p2z - nbz);
+          }
+        }
+        c.x = posX;
+        c.z = posZ;
+        const targetHeading = Math.atan2(-dirX, -dirZ);
+        let hDiff = targetHeading - c.heading;
+        while (hDiff > Math.PI) hDiff -= Math.PI * 2;
+        while (hDiff < -Math.PI) hDiff += Math.PI * 2;
+        c.heading += hDiff * (1 - Math.exp(-10.5 * dt));
 
         const cy = trafficSurfaceY(c.x, c.z, 0);
         const cdx = c.x - refPos.x;

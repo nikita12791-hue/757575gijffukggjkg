@@ -422,15 +422,15 @@ export function buildComfortAndRespublika(
   edgeTrimWS.position.z = -812.9;
   root.add(edgeTrimEN, edgeTrimES, edgeTrimWN, edgeTrimWS);
 
-  // Outer city bypass roads: cleanly trimmed at intersections & strictly separated Y tops (zero z-fighting!)
-  const rpBypassEW = new THREE.Mesh(track(new THREE.BoxGeometry(220, 0.16, 12)), asphaltMat);
-  rpBypassEW.position.set(-230, 0.02, -742); // top y = 0.100, z: -748..-736
+  // Outer city bypass roads: cleanly trimmed flush at rpWestAve & strictly separated Y tops (zero stubs or z-fighting!)
+  const rpBypassEW = new THREE.Mesh(track(new THREE.BoxGeometry(171.5, 0.16, 12)), asphaltMat);
+  rpBypassEW.position.set(-205.75, 0.02, -742); // top y = 0.100, x: -291.5..-120, z: -748..-736
   rpBypassEW.receiveShadow = true;
   const rpBypassNS = new THREE.Mesh(track(new THREE.BoxGeometry(12, 0.16, 114.5)), asphaltMat);
   rpBypassNS.position.set(-194, 0.026, -805.25); // top y = 0.106, z: -862.5..-748 (trimmed clear of EW & South)
   rpBypassNS.receiveShadow = true;
-  const rpBypassSidewalkEW = new THREE.Mesh(track(new THREE.BoxGeometry(216, 0.14, 3.2)), mats.marbleFloorMat);
-  rpBypassSidewalkEW.position.set(-230, 0.048, -749.2); // top y = 0.118, z: -750.8..-747.6
+  const rpBypassSidewalkEW = new THREE.Mesh(track(new THREE.BoxGeometry(168, 0.14, 3.2)), mats.marbleFloorMat);
+  rpBypassSidewalkEW.position.set(-205, 0.048, -749.2); // top y = 0.118, z: -750.8..-747.6
   rpBypassSidewalkEW.receiveShadow = true;
   const rpBypassSidewalkNS = new THREE.Mesh(track(new THREE.BoxGeometry(3.2, 0.14, 111.7)), mats.marbleFloorMat);
   rpBypassSidewalkNS.position.set(-186.6, 0.054, -806.65); // top y = 0.124, z: -862.5..-750.8 (zero overlap with EW sidewalk!)
@@ -443,9 +443,9 @@ export function buildComfortAndRespublika(
   const rpCoasterLink = new THREE.Mesh(track(new THREE.BoxGeometry(16, 0.15, 9.2)), mats.marbleFloorMat);
   rpCoasterLink.position.set(-286.0, 0.061, -809); // top y = 0.136
   rpCoasterLink.receiveShadow = true;
-  // South edge bypass link meeting southBlvd flush at x=-184 (no overlap with southBlvd!)
-  const rpSouthLink = new THREE.Mesh(track(new THREE.BoxGeometry(112, 0.16, 11)), asphaltMat);
-  rpSouthLink.position.set(-240, 0.018, -868); // top y = 0.098, x: -296..-184
+  // South edge bypass link closing flush from rpWestAve (-289.5) to southBlvd (-184)
+  const rpSouthLink = new THREE.Mesh(track(new THREE.BoxGeometry(105.5, 0.16, 11)), asphaltMat);
+  rpSouthLink.position.set(-236.75, 0.018, -868); // top y = 0.098, x: -289.5..-184
   rpSouthLink.receiveShadow = true;
   root.add(rpBypassEW, rpBypassNS, rpBypassSidewalkEW, rpBypassSidewalkNS, rpWestAve, rpCoasterLink, rpSouthLink);
 

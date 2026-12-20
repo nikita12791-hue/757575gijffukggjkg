@@ -1089,8 +1089,8 @@ export function buildKyivAerialAndNewDistricts(
   const zooCrossWalk = new THREE.Mesh(track(new THREE.BoxGeometry(10, 0.08, 60)), plazaMat);
   zooCrossWalk.position.set(-216, 0.05, 242); // top 0.09
   zooCrossWalk.receiveShadow = true;
-  const zooRoad = new THREE.Mesh(track(new THREE.BoxGeometry(118, 0.09, 12)), roadMat);
-  zooRoad.position.set(-123, 0.0, 244); // top y = 0.045, above podilPlazaMesh (0.0)
+  const zooRoad = new THREE.Mesh(track(new THREE.BoxGeometry(142, 0.09, 12)), roadMat);
+  zooRoad.position.set(-135, 0.0, 244); // x: -206..-64, top y = 0.045, meets Zoo entrance gate seamlessly!
   zooRoad.receiveShadow = true;
 
   // Colorful Entrance Gate Arch & Ticket Pavilion

@@ -534,8 +534,8 @@ export function buildKyivNewPlaces(ctx: NewPlacesSharedContext): NewPlacesHandle
   const obolonProm = new THREE.Mesh(track(new THREE.BoxGeometry(16, 0.14, 114)), obPromMat);
   obolonProm.position.set(42, 0.07, 514); // x: 34..50
   obolonProm.receiveShadow = true;
-  const obolonRoad = new THREE.Mesh(track(new THREE.BoxGeometry(12, 0.12, 124)), obRoadMat);
-  obolonRoad.position.set(58, 0.06, 508); // x: 52..64, z: 446..570 (meets z=446 avenue seamlessly!)
+  const obolonRoad = new THREE.Mesh(track(new THREE.BoxGeometry(12, 0.12, 128)), obRoadMat);
+  obolonRoad.position.set(58, 0.005, 506); // x: 52..64, z: 442..570, top 0.065 (meets z=446 avenue cleanly!)
   obolonRoad.receiveShadow = true;
   // Cross-walk starts strictly east of obolonRoad (x: 64.2..124) — zero overlap Z-fighting!
   const parkWalk = new THREE.Mesh(track(new THREE.BoxGeometry(59.8, 0.13, 9.0)), obPromMat);
@@ -554,7 +554,7 @@ export function buildKyivNewPlaces(ctx: NewPlacesSharedContext): NewPlacesHandle
   waveBridgeApproach.position.set(96.35, 0.065, 486); // x: 64.2..128.5
   waveBridgeApproach.receiveShadow = true;
   const waveBridgeCrosswalk = new THREE.Mesh(track(new THREE.BoxGeometry(11.6, 0.13, 6.2)), obPromMat);
-  waveBridgeCrosswalk.position.set(58, 0.08, 486); // top 0.145, clear above obolonRoad (0.12)
+  waveBridgeCrosswalk.position.set(58, 0.03, 486); // top 0.095, flush above obolonRoad (0.065)
   grp.add(waveBridgeCrosswalk);
   // Second north wooden boardwalk connecting Park Natalka north (x=124) directly to Obolon Island north pier (x=204, z=444)
   const northIslandBoardwalk = new THREE.Mesh(track(new THREE.BoxGeometry(78.0, 0.34, 4.6)), mats.warmWoodMat);

@@ -444,9 +444,9 @@ export function buildKyivCityInfill(
   // 3. NORTH BELT: ПОЧАЙНА-ПАРК (Podil / TV Tower <-> Obolon)
   // =========================================================================
   const ny = 0.02;
-  // Extend existing z = 408 road west to x = -148 & link north-south along x = -98
-  addRoad(-100, 408, 9.5, 96, ny, true);
-  addRoad(-98, 400.5, 9.5, 91, ny, false); // connects flush south to z=355 and north to z=446
+  // Extend existing z = 408 road flush from x = -156.5 to x = -48 & link north-south along x = -98
+  addRoad(-102.25, 408, 9.5, 108.5, ny, true);
+  addRoad(-98, 400.5, 9.5, 100, ny, false); // spans z=350.5..450.5 flush into z=355 and z=446
   addRoundabout(-98, 408, ny, 12.0, 5.4, false);
   addParkAlley(-102, 382, 74, 5.0, ny, true);
   addBusStop(-122, ny, 415.8, Math.PI);

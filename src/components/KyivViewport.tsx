@@ -5910,27 +5910,18 @@ export function KyivViewport({
         : isFlyingHeli || isFlyingPlane || isFlyingBalloon
           ? camera.position
           : playerPos;
-      popDtAccum += dt;
-      popThrottleTick += 1;
-      const popStride =
-        isMobileDevice || isLowCostNow
-          ? playerPos.y > 12
-            ? 3
-            : 2
-          : 1;
-      if (popThrottleTick >= popStride) {
-        population.update(
-          Math.min(popDtAccum, 0.1),
-          playerPos,
-          car.position,
-          elapsedTotal,
-          isNightOrDuskNow,
-          () => ambientAudio.playCarHorn(),
-          viewRefPos,
-        );
-        popDtAccum = 0;
-        popThrottleTick = 0;
-      }
+      // Update traffic & pedestrians every frame so vehicles glide smoothly without stuttering
+      population.update(
+        Math.min(dt, 0.08),
+        playerPos,
+        car.position,
+        elapsedTotal,
+        isNightOrDuskNow,
+        () => ambientAudio.playCarHorn(),
+        viewRefPos,
+      );
+      popDtAccum = 0;
+      popThrottleTick = 0;
       const honkingNow = Boolean(keys['KeyH']);
       if (isDrivingCar && honkingNow) {
         ambientAudio.playCarHorn();

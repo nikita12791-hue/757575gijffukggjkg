@@ -3276,15 +3276,15 @@ export function buildWorldTerrain(
     terrainGroup.add(road);
   };
 
-  addNSRoad(-2, 10.5, 22, 326, 0.03);
-  addNSRoad(-2, 10.5, -152, -42, 0.03); // closes 4m gap to z=-152
-  addNSRoad(27.5, 9.5, -384, 450, 0.032); // connects south to z=-384 and north straight into z=446
-  addNSRoad(-40.0, 8.0, -544, -148, 0.031); // connects Center straight south to Demiivska & Ocean Plaza blvdEast
-  addNSRoad(-36.0, 9.5, -742, -544, 0.031); // connects Demiivska/Ocean Plaza east bypass straight south to rpBypassEW & ЖК «Веселка»
-  addNSRoad(-24.0, 9.0, -152, -48, 0.031); // connects z=-152, z=-112 & z=-48 stubs cleanly
-  addNSRoad(-26, 9.0, 50, 324, 0.031);
-  addNSRoad(-48, 9.0, 84, 450, 0.031);
-  addNSRoad(-70, 9.0, 50, 324, 0.031);
+  addNSRoad(-2, 10.5, 22, 328.5, 0.03);
+  addNSRoad(-2, 10.5, -156.5, -42, 0.03); // flush with z=-152 north edge
+  addNSRoad(27.5, 9.5, -388.5, 451, 0.032); // flush with z=-384 south edge and z=446 north edge
+  addNSRoad(-40.0, 8.0, -548, -147.5, 0.031); // flush with z=-152 and Ocean Plaza blvdEast
+  addNSRoad(-36.0, 9.5, -747.5, -537, 0.095); // matched height with South Belt & Ocean Plaza blvdEast
+  addNSRoad(-24.0, 9.0, -156.5, -43.5, 0.031); // flush corners at z=-152, z=-112 & z=-48
+  addNSRoad(-26, 9.0, 49.5, 328.5, 0.031);
+  addNSRoad(-48, 9.0, 83.5, 451, 0.031);
+  addNSRoad(-70, 9.0, 49.5, 328.5, 0.031);
 
   const addEWRoad = (cz: number, width: number, xStart: number, xEnd: number, y = 0.04) => {
     const len = xEnd - xStart;
@@ -3296,29 +3296,29 @@ export function buildWorldTerrain(
     terrainGroup.add(road);
   };
 
-  addEWRoad(-742, 10.5, -124, -34, 0.041); // closes rpBypassEW east end into x=-36 and southBelt x=-48
-  addEWRoad(-638, 9.5, -60, -34, 0.041); // connects Ocean Plaza north entrance blvdSouth straight to x=-36 bypass
-  addEWRoad(-384, 9.0, -46, 32, 0.04);
-  addEWRoad(-318, 9.0, -46, 32, 0.04);
-  addEWRoad(-246, 9.0, -46, 32, 0.04);
-  addEWRoad(-152, 9.0, -46, 32, 0.04);
-  addEWRoad(-112, 9.0, -24, 32, 0.04);
-  addEWRoad(-48, 9.0, -24, 32, 0.04);
-  addEWRoad(54, 9.0, -76, 32, 0.04);
-  addEWRoad(88, 9.5, -76, 32, 0.042);
-  addEWRoad(124, 9.0, -76, 32, 0.041);
-  addEWRoad(160, 9.0, -76, 32, 0.041);
-  addEWRoad(198, 12.0, -76, 32, 0.043);
-  addEWRoad(244, 9.0, -76, 32, 0.041);
-  addEWRoad(288, 9.0, -76, 32, 0.041);
-  addEWRoad(324, 9.5, -76, 32, 0.042);
-  addEWRoad(408, 9.5, -54, 32, 0.042);
+  addEWRoad(-742, 10.5, -126, -31.25, 0.1); // flush height with rpBypassEW (top 0.100) & x=-36
+  addEWRoad(-638, 9.5, -67, -31.25, 0.1); // flush height with Ocean Plaza blvdSouth & x=-36
+  addEWRoad(-384, 9.0, -44, 32.25, 0.04);
+  addEWRoad(-318, 9.0, -44, 32.25, 0.04);
+  addEWRoad(-246, 9.0, -44, 32.25, 0.04);
+  addEWRoad(-152, 9.0, -44, 32.25, 0.04);
+  addEWRoad(-112, 9.0, -28.5, 32.25, 0.04); // flush with west edge of x=-24
+  addEWRoad(-48, 9.0, -28.5, 32.25, 0.04); // flush with west edge of x=-24
+  addEWRoad(54, 9.0, -74.5, 32.25, 0.04);
+  addEWRoad(88, 9.5, -74.5, 32.25, 0.042);
+  addEWRoad(124, 9.0, -74.5, 32.25, 0.041);
+  addEWRoad(160, 9.0, -74.5, 32.25, 0.041);
+  addEWRoad(198, 12.0, -74.5, 32.25, 0.043);
+  addEWRoad(244, 9.0, -74.5, 32.25, 0.041);
+  addEWRoad(288, 9.0, -74.5, 32.25, 0.041);
+  addEWRoad(324, 9.5, -74.5, 32.25, 0.042);
+  addEWRoad(408, 9.5, -52.5, 32.25, 0.042);
   addEWRoad(446, 10.0, -222, 64, 0.042); // links Pushcha corridor <-> Podil Naberezhna <-> Obolon Road
-  addNSRoad(-152, 9.0, 355, 446, 0.031); // connects south to z=355 road
-  addNSRoad(-11, 8.0, 408, 446, 0.031);
-  addEWRoad(355, 10.0, -154, -46, 0.042); // starts east of TV Tower
-  addEWRoad(-268, 10.5, -274, -36, 0.042); // completes T-junction into x=-40 road
-  addEWRoad(186, 11.0, 220, 296, 0.042); // joins Boryspil terminal entrance cleanly
+  addNSRoad(-152, 9.0, 350, 451, 0.031); // flush with z=355 and z=446
+  addNSRoad(-11, 8.0, 403.5, 451, 0.031); // flush with z=408 and z=446
+  addEWRoad(355, 10.0, -156.5, -43.5, 0.042); // flush with x=-152 west edge and x=-48 east edge
+  addEWRoad(-268, 10.5, -278, -36, 0.042); // flush with Zhuliany plaza & x=-40 road
+  addEWRoad(186, 11.0, 218, 296, 0.042); // joins Boryspil bridge apron to terminal entrance cleanly
 
   // Podil tram rails, crushed stone trackbed & instanced wooden sleepers along Sahaidachnoho (x = -2.0)
   const ballastMat = track(
