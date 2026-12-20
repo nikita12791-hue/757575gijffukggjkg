@@ -5,7 +5,7 @@ import type { ShopZone } from './kyivLandmarks';
 import type { BenchSpot, SharedArchitectureMats } from './maidanAndAndriivskyi';
 import { createNpcPerson } from './faceBuilder';
 import type { ApartmentState } from '../types/scene';
-import { markDynamic } from './sceneOptimizer';
+import { markDynamic, markMutableMaterial } from './sceneOptimizer';
 
 export const ICE_RACE_CHECKPOINTS: [number, number][] = [
   [74, 150],
@@ -495,6 +495,7 @@ export function buildKyivGrandExpansion(
       roughness: 0.25,
     }),
   );
+  markMutableMaterial(aptTvMat, aptFireMat);
 
   // 1) Living Room Area Rug + Corner Velvet Sofa + Coffee Table
   const aptRug = new THREE.Mesh(track(new THREE.BoxGeometry(7.2, 0.04, 5.2)), aptRugMat);
@@ -609,6 +610,7 @@ export function buildKyivGrandExpansion(
       roughness: 0.3,
     }),
   );
+  markMutableMaterial(aptCeilingLampMat);
   const aptChandelier = new THREE.Mesh(track(new THREE.CylinderGeometry(0.95, 0.72, 0.16, 16)), aptCeilingLampMat);
   aptChandelier.position.set(-6.2, 22.32, 371.5);
   const aptBedroomLamp = new THREE.Mesh(track(new THREE.CylinderGeometry(0.55, 0.45, 0.14, 12)), aptCeilingLampMat);
@@ -2662,6 +2664,7 @@ export function buildKyivGrandExpansion(
   const trafficGreenMat = track(
     new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 1.8 }),
   );
+  markMutableMaterial(trafficRedMat, trafficYellowMat, trafficGreenMat);
   [
     [-7.5, 54],
     [-7.5, 124],

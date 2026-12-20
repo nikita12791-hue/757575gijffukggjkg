@@ -4,7 +4,7 @@ import type { KyivTextureLibrary } from './textures';
 import type { BoxCollider } from './worldTerrain';
 import { buildKyivCityProps } from './kyivCityProps';
 import { createCliffTerrainTextures } from './cliffTexture';
-import { markDynamic } from './sceneOptimizer';
+import { markDynamic, markMutableMaterial } from './sceneOptimizer';
 
 export interface GrandLandmarks2Params {
   grp: THREE.Group;
@@ -918,6 +918,7 @@ export function buildKyivGrandLandmarks2(params: GrandLandmarks2Params): GrandLa
 
   // Towering Golden Pipe Organ at the Apse Back Wall!
   organGlowMat = makeMat({ color: 0xfde047, emissive: 0xf59e0b, emissiveIntensity: 0.9, metalness: 0.8, roughness: 0.22 });
+  markMutableMaterial(organGlowMat);
   const organCase = new THREE.Mesh(track(new THREE.BoxGeometry(11.4, 3.2, 1.4)), mats.warmWoodMat);
   organCase.position.set(snX, 5.6, snZ - 15.0);
   grp.add(organCase);

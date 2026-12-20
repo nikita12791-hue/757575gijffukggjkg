@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { KyivTextureLibrary } from './textures';
 import { groundHeightAt } from './worldTerrain';
+import { markDynamic, markMutableMaterial } from './sceneOptimizer';
 
 export type SignalPhase = 'green' | 'yellow' | 'red' | 'red_yellow';
 
@@ -307,6 +308,7 @@ export function createKyivLivingCityUpgrade(
     // Two pedestrian signal totems on opposite sidewalks
     const redMat = makeMat({ color: 0x7f1d1d, emissive: 0xef4444, emissiveIntensity: 0.15, roughness: 0.25 });
     const greenMat = makeMat({ color: 0x14532d, emissive: 0x22c55e, emissiveIntensity: 0.15, roughness: 0.25 });
+    markMutableMaterial(redMat, greenMat);
     pedSignals.push({ redMat, greenMat, phaseOffset });
 
     [-1, 1].forEach((side) => {
@@ -865,6 +867,18 @@ export function createKyivLivingCityUpgrade(
   const prevCarPos = new THREE.Vector3(999, 0, 999);
   let musicChimeCooldown = 0;
 
+  markDynamic(
+    ...birds.map((b) => b.group),
+    ...pets.map((p) => p.group),
+    ...smokeParticles.map((s) => s.sprite),
+    ...skyPlanes.map((p) => p.group),
+    ...musicians.map((m) => m.group),
+    ...braziers.flatMap((br) => [br.flame, br.lightGlow, ...br.sparks]),
+    ...snowballPairs.flatMap((kp) => [kp.ball, kp.armA, kp.armB]),
+    ...stepPool.map((m) => m.mesh),
+    ...tirePool.map((m) => m.mesh),
+    ...vendorSteam.flatMap((v) => v.sprites),
+  );
   scene.add(root);
 
   return {
@@ -953,7 +967,7 @@ export function createKyivLivingCityUpgrade(
       for (let i = 0; i < pets.length; i++) {
         const pt = pets[i];
         const dSq = (pt.homeX - playerPos.x) ** 2 + (pt.homeZ - playerPos.z) ** 2;
-        pt.group.visible = dSq < 750 * 750;
+        pt.group.visible = dSq < 180 * 180;
         if (!pt.group.visible) continue;
         pt.tail.rotation.z = Math.sin(elapsedSec * (pt.isCat ? 2.4 : 8.5) + pt.phase) * (pt.isCat ? 0.25 : 0.45);
         pt.head.rotation.y = Math.sin(elapsedSec * 1.1 + pt.phase) * 0.28;
@@ -1000,7 +1014,7 @@ export function createKyivLivingCityUpgrade(
       for (let i = 0; i < musicians.length; i++) {
         const m = musicians[i];
         const dist = Math.hypot(m.x - playerPos.x, m.z - playerPos.z);
-        m.group.visible = dist < 750;
+        m.group.visible = dist < 240;
         if (!m.group.visible) continue;
         m.body.rotation.z = Math.sin(elapsedSec * 2.4 + m.phase) * 0.06;
         for (let n = 0; n < m.noteSprites.length; n++) {
@@ -1018,7 +1032,7 @@ export function createKyivLivingCityUpgrade(
       // 8. Coffee vendor steam
       for (let i = 0; i < vendorSteam.length; i++) {
         const v = vendorSteam[i];
-        const vis = (v.x - playerPos.x) ** 2 + (v.z - playerPos.z) ** 2 < 700 * 700;
+        const vis = (v.x - playerPos.x) ** 2 + (v.z - playerPos.z) ** 2 < 160 * 160;
         for (let s = 0; s < v.sprites.length; s++) {
           const sp = v.sprites[s];
           sp.visible = vis;

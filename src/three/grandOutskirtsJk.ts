@@ -5,7 +5,7 @@ import type { ShopZone } from './kyivLandmarks';
 import type { BenchSpot, SharedArchitectureMats } from './maidanAndAndriivskyi';
 import { createNpcPerson } from './faceBuilder';
 import { CAR_PAINTS, type ApartmentState, type OwnedCarEntry } from '../types/scene';
-import { markDynamic } from './sceneOptimizer';
+import { markDynamic, markMutableMaterial } from './sceneOptimizer';
 
 export interface OutskirtsJkRig {
   isNearLift: (pos: THREE.Vector3) => boolean;
@@ -676,6 +676,7 @@ export function buildOutskirtsJk(
       roughness: 0.3,
     }),
   );
+  markMutableMaterial(apt30TvMat, apt30FireMat, apt30CeilingLampMat);
 
   // 1) Living Room Area (x: -142..-130, z: 491.5..499.5)
   const apt30Rug = new THREE.Mesh(track(new THREE.BoxGeometry(7.8, 0.04, 5.8)), apt30SofaMat);

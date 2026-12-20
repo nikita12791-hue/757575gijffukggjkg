@@ -37,6 +37,7 @@ import { optimizeKyivScene } from '../three/sceneOptimizer';
 import {
   CAR_PAINTS,
   DEFAULT_GAME_SETTINGS,
+  isLikelyMobileDevice,
   type ApartmentDecorTheme,
   type ApartmentState,
   type CameraPerspective,
@@ -557,9 +558,11 @@ export function KyivViewport({
     };
 
     const initialQuality = settingsRef.current.graphicsQuality;
+    const isMobileDevice = isLikelyMobileDevice();
     const initialLowCost = initialQuality === 'low';
+    const disableAaAtBoot = initialLowCost || isMobileDevice;
     let activeRenderer: THREE.WebGLRenderer | null = null;
-    const rendererAttempts: THREE.WebGLRendererParameters[] = initialLowCost
+    const rendererAttempts: THREE.WebGLRendererParameters[] = disableAaAtBoot
       ? [
           { antialias: false, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: false },
           { antialias: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: false },
@@ -629,7 +632,12 @@ export function KyivViewport({
     scene.background = _currentSky;
     scene.fog = new THREE.FogExp2(_currentSky.getHex(), 0.0052);
 
-    const camera = new THREE.PerspectiveCamera(62, width / height, 0.2, initialLowCost ? 720 : 1050);
+    const camera = new THREE.PerspectiveCamera(
+      62,
+      width / height,
+      0.2,
+      initialLowCost ? 700 : isMobileDevice ? 860 : 1050,
+    );
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
@@ -664,9 +672,9 @@ export function KyivViewport({
 
     const maxAnisotropy = Math.min(
       renderer.capabilities.getMaxAnisotropy(),
-      isSoftwareGl || initialLowCost ? 1 : initialQuality === 'medium' ? 2 : 4,
+      isSoftwareGl || initialLowCost || isMobileDevice ? 1 : initialQuality === 'medium' ? 2 : 4,
     );
-    const textureScale = initialLowCost ? 0.75 : 1.0;
+    const textureScale = isMobileDevice || initialLowCost ? 0.75 : 1.0;
     const textures = createKyivTextures(maxAnisotropy, textureScale);
     const terrain = buildWorldTerrain(scene, textures);
     const landmarks = buildKyivLandmarks(scene, textures);
@@ -762,11 +770,17 @@ export function KyivViewport({
         'KyivCityInfill',
         'KyivRespublikaRollerCoaster',
         'TrafficLightsAndAutoService',
+        'KyivFunicular',
+        'KyivInteractiveExtras',
+        'KyivLivingCityUpgrade',
+        'NightClubAndLivingEvents',
       ],
       alwaysVisibleTileRoots: ['KyivTerrain'],
-      tileSize: 220,
+      tileSize: isMobileDevice ? 480 : 340,
       minShadowCastSize: initialQuality === 'high' ? 1.0 : 1.4,
       initialQualityTier: initialQuality,
+      ignoreShadowSplit: !settingsRef.current.shadowsEnabled,
+      quantizePbr: isMobileDevice || initialLowCost,
     });
     let lastShadowSnapX = Infinity;
     let lastShadowSnapZ = Infinity;
@@ -777,6 +791,8 @@ export function KyivViewport({
     let drsPixelRatio = startPr;
     let drsCheckAccum = 0;
     let worldThrottleTick = 0;
+    let popThrottleTick = 0;
+    let popDtAccum = 0;
 
     // Avoid synchronous full-scene shader pre-compilation (all 13 districts + 200+ textures
     // at once can stall the GPU watchdog and trigger WebGL context loss on mobile/low-VRAM devices).
@@ -5196,11 +5212,16 @@ export function KyivViewport({
       const altitudeRefY = isDroneMode ? dronePos.y : playerPos.y;
       const baseFog =
         weatherMode === 'blizzard' ? 0.0082 : tod === 'day' ? 0.0044 : tod === 'morning' ? 0.0048 : tod === 'night' ? 0.0046 : 0.0042;
+      const curQualityNow = settingsRef.current.graphicsQuality;
+      const isLowCostNow = curQualityNow === 'low';
+      const isMediumNow = curQualityNow === 'medium';
       const targetFog =
         usingTelescope || isFlyingPlane || archZiplineTimer > 0 || isParachuting || isFlyingBalloon
           ? 0.0008
           : altitudeRefY > 14
-            ? Math.max(0.0014, baseFog * (1 - altitudeRefY / 145))
+            ? (isLowCostNow || (isMobileDevice && isMediumNow)) && altitudeRefY < 32
+              ? Math.max(0.0024, baseFog * (1 - altitudeRefY / 165))
+              : Math.max(0.0014, baseFog * (1 - altitudeRefY / 145))
             : baseFog;
       if (scene.fog instanceof THREE.FogExp2) {
         scene.fog.color.copy(_currentSky);
@@ -5211,9 +5232,6 @@ export function KyivViewport({
           dt,
         );
       }
-      const curQualityNow = settingsRef.current.graphicsQuality;
-      const isLowCostNow = curQualityNow === 'low';
-      const isMediumNow = curQualityNow === 'medium';
       const envAmbientBoost = isLowCostNow ? 0.25 : 0.0;
       const targetHemi = (tod === 'day' ? 1.45 : tod === 'morning' ? 1.18 : tod === 'night' ? 0.58 : 1.08) + envAmbientBoost;
       const targetKey = tod === 'day' ? 2.35 : tod === 'morning' ? 1.85 : tod === 'night' ? 0.65 : 1.95;
@@ -5878,15 +5896,27 @@ export function KyivViewport({
         : isFlyingHeli || isFlyingPlane || isFlyingBalloon
           ? camera.position
           : playerPos;
-      population.update(
-        dt,
-        playerPos,
-        car.position,
-        elapsedTotal,
-        isNightOrDuskNow,
-        () => ambientAudio.playCarHorn(),
-        viewRefPos,
-      );
+      popDtAccum += dt;
+      popThrottleTick += 1;
+      const popStride =
+        isMobileDevice || isLowCostNow
+          ? playerPos.y > 12
+            ? 3
+            : 2
+          : 1;
+      if (popThrottleTick >= popStride) {
+        population.update(
+          Math.min(popDtAccum, 0.1),
+          playerPos,
+          car.position,
+          elapsedTotal,
+          isNightOrDuskNow,
+          () => ambientAudio.playCarHorn(),
+          viewRefPos,
+        );
+        popDtAccum = 0;
+        popThrottleTick = 0;
+      }
       const honkingNow = Boolean(keys['KeyH']);
       if (isDrivingCar && honkingNow) {
         ambientAudio.playCarHorn();
@@ -6317,9 +6347,9 @@ export function KyivViewport({
       const targetFar = isFlyingView
         ? (isLowCostNow ? 1650 : isMediumNow ? 1900 : 2400)
         : isLowCostNow
-          ? (altitudeRefY >= 16 ? 880 : 680)
+          ? (altitudeRefY >= 16 ? 700 : 620)
           : isMediumNow
-            ? (altitudeRefY >= 16 ? 1050 : 820)
+            ? (altitudeRefY >= 16 ? (isMobileDevice ? 860 : 1020) : 720)
             : (altitudeRefY >= 16 ? 1150 : 920);
       if (Math.abs(camera.far - targetFar) > 10) {
         camera.far = targetFar;

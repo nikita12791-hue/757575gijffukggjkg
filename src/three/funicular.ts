@@ -3,6 +3,7 @@ import type { KyivTextureLibrary } from './textures';
 import type { BoxCollider } from './worldTerrain';
 import type { FunicularPhase } from '../types/scene';
 import { createNpcPerson } from './faceBuilder';
+import { markDynamic } from './sceneOptimizer';
 
 const TRACK_START_X = -17.5;
 const TRACK_END_X = -72.5;
@@ -467,6 +468,7 @@ export function buildKyivFunicular(
 
   const carA = createFunicularCar(0);
   const carB = createFunicularCar(1);
+  markDynamic(carA, carB);
 
   scene.add(root);
 

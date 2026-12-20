@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { MetroStationId } from '../types/scene';
 import type { KyivTextureLibrary } from './textures';
+import { isLikelyMobileDevice } from '../types/scene';
 import { groundHeightAt } from './worldTerrain';
 
 export interface MetroNetworkRig {
@@ -176,9 +177,14 @@ function buildTrackViaduct(
   deckShape.lineTo(-2.15, 0.12);
   deckShape.closePath();
 
+  const mobileLite = isLikelyMobileDevice();
+  const extrudeSteps = mobileLite ? Math.max(180, Math.floor(samples * 0.5)) : samples;
+  const railSamples = mobileLite ? Math.max(180, Math.floor(samples * 0.45)) : samples;
+  const railRadial = mobileLite ? 3 : 6;
+
   const deckGeo = track(
     new THREE.ExtrudeGeometry(deckShape, {
-      steps: samples,
+      steps: extrudeSteps,
       extrudePath: curve,
       bevelEnabled: false,
     }),
@@ -198,7 +204,7 @@ function buildTrackViaduct(
 
   const ballastGeo = track(
     new THREE.ExtrudeGeometry(ballastShape, {
-      steps: samples,
+      steps: extrudeSteps,
       extrudePath: curve,
       bevelEnabled: false,
     }),
@@ -230,14 +236,14 @@ function buildTrackViaduct(
   const rightCurve = new THREE.CatmullRomCurve3(rightRailPts, true, 'catmullrom', 0.25);
   const powerCurve = new THREE.CatmullRomCurve3(powerRailPts, true, 'catmullrom', 0.25);
 
-  const railLeft = new THREE.Mesh(track(new THREE.TubeGeometry(leftCurve, samples, 0.068, 6, true)), mats.rail);
-  const railRight = new THREE.Mesh(track(new THREE.TubeGeometry(rightCurve, samples, 0.068, 6, true)), mats.rail);
-  const railThird = new THREE.Mesh(track(new THREE.TubeGeometry(powerCurve, samples, 0.055, 5, true)), mats.thirdRail);
+  const railLeft = new THREE.Mesh(track(new THREE.TubeGeometry(leftCurve, railSamples, 0.068, railRadial, true)), mats.rail);
+  const railRight = new THREE.Mesh(track(new THREE.TubeGeometry(rightCurve, railSamples, 0.068, railRadial, true)), mats.rail);
+  const railThird = new THREE.Mesh(track(new THREE.TubeGeometry(powerCurve, railSamples, 0.055, mobileLite ? 3 : 5, true)), mats.thirdRail);
   root.add(railLeft, railRight, railThird);
 
-  // Instanced Sleepers every ~1.2m around the entire loop
+  // Instanced Sleepers around the entire loop
   const totalLen = curve.getLength();
-  const sleeperCount = Math.floor(totalLen / 1.2);
+  const sleeperCount = Math.floor(totalLen / (mobileLite ? 2.6 : 1.2));
   const sleeperGeo = track(new THREE.BoxGeometry(2.15, 0.08, 0.26));
   const instSleepers = new THREE.InstancedMesh(sleeperGeo, mats.sleeper, sleeperCount);
   const dummy = new THREE.Object3D();

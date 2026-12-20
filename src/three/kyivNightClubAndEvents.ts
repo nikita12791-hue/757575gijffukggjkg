@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { isLikelyMobileDevice } from '../types/scene';
+import { markDynamic } from './sceneOptimizer';
 
 export interface NightClubAndEventsController {
   isNearNightClub: (pos: THREE.Vector3) => boolean;
@@ -662,6 +663,19 @@ export function buildNightClubAndLivingEvents(
     );
   };
 
+  markDynamic(
+    discoGroup,
+    dj,
+    bartender,
+    deckL,
+    deckR,
+    ...danceTileMeshes,
+    ...eqBars,
+    ...laserCones,
+    ...dancers.map((d) => d.group),
+    ...plowEntries.map((p) => p.group),
+    ...musicianGroups,
+  );
   scene.add(root);
 
   return {

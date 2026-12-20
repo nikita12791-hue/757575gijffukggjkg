@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const DYNAMIC_FLAG = '__kyivDynamic';
+const MUTABLE_MAT_FLAG = '__kyivMutableMat';
 
 /** Marks one or more objects (and their entire subtrees) as dynamic so batching and culling skip them. */
 export function markDynamic(...objs: (THREE.Object3D | null | undefined)[]): void {
@@ -9,6 +10,16 @@ export function markDynamic(...objs: (THREE.Object3D | null | undefined)[]): voi
     const obj = objs[i];
     if (obj) {
       obj.userData[DYNAMIC_FLAG] = true;
+    }
+  }
+}
+
+/** Marks materials whose color/emissive properties animate at runtime so static batching keeps them isolated. */
+export function markMutableMaterial(...mats: (THREE.Material | null | undefined)[]): void {
+  for (let i = 0; i < mats.length; i++) {
+    const mat = mats[i];
+    if (mat) {
+      mat.userData[MUTABLE_MAT_FLAG] = true;
     }
   }
 }
@@ -23,7 +34,7 @@ function hasDynamicAncestor(obj: THREE.Object3D): boolean {
 }
 
 interface CullingEntry {
-  mesh: THREE.Mesh;
+  mesh: THREE.Object3D;
   cx: number;
   cy: number;
   cz: number;
@@ -33,6 +44,9 @@ interface CullingEntry {
   visible: boolean;
   /** Low-height static batched tiles expand their range when high up so the horizon stays rich. */
   isBatchedLowTile?: boolean;
+  /** Dynamic sub-pixel detail mesh: recompute live world position and never override update() hiding. */
+  isDynamicDetail?: boolean;
+  culledByOpt?: boolean;
 }
 
 export type OptimizerQualityTier = 'low' | 'medium' | 'high';
@@ -61,6 +75,10 @@ export interface OptimizeSceneOptions {
   minShadowReceiveSize?: number;
   /** Initial graphics tier for distance culling & fast Lambert shading. */
   initialQualityTier?: OptimizerQualityTier;
+  /** Do not split static merge buckets by castShadow/receiveShadow flags (big draw-call win when shadows are off). */
+  ignoreShadowSplit?: boolean;
+  /** Quantize PBR roughness/metalness/envMapIntensity in merge keys so nearly identical static materials share one batch. */
+  quantizePbr?: boolean;
 }
 
 interface BucketEntry {
@@ -134,23 +152,28 @@ function canBatchMesh(mesh: THREE.Mesh, maxDim: number, maxSizeForTile: number):
   return true;
 }
 
-function getMaterialMergeKey(mat: THREE.Material): string {
+function getMaterialMergeKey(mat: THREE.Material, quantizePbr = false): string {
+  if (mat.userData[MUTABLE_MAT_FLAG]) return `u:${mat.uuid}`;
   if (mat.transparent || mat.alphaTest > 0) return `u:${mat.uuid}`;
   if ((mat as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial) return `u:${mat.uuid}`;
   if ((mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
     const std = mat as THREE.MeshStandardMaterial;
-    // Skip any emissive or vertex-color material so runtime glow/color tweaks stay isolated
-    if (std.emissiveIntensity !== 0 || std.emissiveMap || std.vertexColors) {
+    // Skip vertex-color materials so per-vertex attributes stay intact; identical static emissives merge safely
+    if (std.vertexColors) {
       return `u:${mat.uuid}`;
     }
-    const r = Math.round(std.roughness * 100);
-    const m = Math.round(std.metalness * 100);
-    const env = Math.round(std.envMapIntensity * 100);
+    const r = quantizePbr ? Math.round(std.roughness * 4) * 25 : Math.round(std.roughness * 100);
+    const m = quantizePbr ? Math.round(std.metalness * 4) * 25 : Math.round(std.metalness * 100);
+    const env = quantizePbr ? Math.round(std.envMapIntensity * 2) * 50 : Math.round(std.envMapIntensity * 100);
+    const ei = quantizePbr ? Math.round(std.emissiveIntensity * 4) * 25 : Math.round(std.emissiveIntensity * 100);
+    const eHex = ei !== 0 || std.emissiveMap ? std.emissive.getHexString() : '000000';
     const bs = std.bumpMap ? Math.round(std.bumpScale * 1000) : 0;
     const ns = std.normalMap ? `${Math.round(std.normalScale.x * 100)},${Math.round(std.normalScale.y * 100)}` : '0';
     return [
       'std',
       std.color.getHexString(),
+      eHex,
+      ei,
       r,
       m,
       env,
@@ -160,6 +183,7 @@ function getMaterialMergeKey(mat: THREE.Material): string {
       std.polygonOffset ? `${std.polygonOffsetFactor},${std.polygonOffsetUnits}` : '0',
       std.toneMapped ? 1 : 0,
       std.map ? std.map.uuid : '',
+      std.emissiveMap ? std.emissiveMap.uuid : '',
       std.bumpMap ? `${std.bumpMap.uuid}:${bs}` : '',
       std.normalMap ? `${std.normalMap.uuid}:${ns}` : '',
       std.roughnessMap ? std.roughnessMap.uuid : '',
@@ -257,8 +281,11 @@ export function optimizeKyivScene(
       const tx = Math.floor(centerVec.x / tileSize);
       const tz = Math.floor(centerVec.z / tileSize);
       const mat = mesh.material as THREE.Material;
-      const matKey = getMaterialMergeKey(mat);
-      const key = `${matKey}|${mesh.castShadow ? 1 : 0}|${mesh.receiveShadow ? 1 : 0}|${tx}|${tz}|${isAlwaysVisibleRoot ? 1 : 0}`;
+      const matKey = getMaterialMergeKey(mat, options.quantizePbr);
+      const shadowKey = options.ignoreShadowSplit
+        ? 's'
+        : `${mesh.castShadow ? 1 : 0}|${mesh.receiveShadow ? 1 : 0}`;
+      const key = `${matKey}|${shadowKey}|${tx}|${tz}|${isAlwaysVisibleRoot ? 1 : 0}`;
       let bucket = buckets.get(key);
       if (!bucket) {
         bucket = {
@@ -269,6 +296,9 @@ export function optimizeKyivScene(
           meshes: [],
         };
         buckets.set(key, bucket);
+      } else if (options.ignoreShadowSplit) {
+        bucket.castShadow = bucket.castShadow || mesh.castShadow;
+        bucket.receiveShadow = bucket.receiveShadow || mesh.receiveShadow;
       }
       bucket.meshes.push(mesh);
     });
@@ -352,6 +382,22 @@ export function optimizeKyivScene(
     if (!rootObj) continue;
 
     rootObj.traverse((obj) => {
+      // Distance-cull non-dynamic sprites (lamp halos, steam puffs) to eliminate far-field additive overdraw
+      if ((obj as THREE.Sprite).isSprite) {
+        if (!obj.visible || hasDynamicAncestor(obj)) return;
+        obj.getWorldPosition(centerVec);
+        cullingEntries.push({
+          mesh: obj,
+          cx: centerVec.x,
+          cy: centerVec.y,
+          cz: centerVec.z,
+          groundShowDist: 120,
+          aerialShowDist: 95,
+          hysteresis: 20,
+          visible: true,
+        });
+        return;
+      }
       if (!(obj as THREE.Mesh).isMesh) return;
       const mesh = obj as THREE.Mesh;
       if (!mesh.visible) return;
@@ -361,7 +407,28 @@ export function optimizeKyivScene(
       ) {
         return;
       }
-      if (hasDynamicAncestor(mesh)) return;
+      if (hasDynamicAncestor(mesh)) {
+        // Safely distance-cull tiny sub-pixel parts (<1.05m) inside dynamic groups (hands, eyes, cabin trims, small wheels).
+        // Larger moving bodies (cars, cabins, gondolas, NPC torsos, boats, planes) always remain visible!
+        if (!computeMeshWorldBox(mesh, box)) return;
+        box.getSize(sizeVec);
+        const maxDim = Math.max(sizeVec.x, sizeVec.y, sizeVec.z);
+        if (maxDim <= 0 || maxDim > 1.05) return;
+        box.getCenter(centerVec);
+        cullingEntries.push({
+          mesh,
+          cx: centerVec.x,
+          cy: centerVec.y,
+          cz: centerVec.z,
+          groundShowDist: maxDim < 0.45 ? 65 : 115,
+          aerialShowDist: maxDim < 0.45 ? 50 : 95,
+          hysteresis: 14,
+          visible: true,
+          isDynamicDetail: true,
+          culledByOpt: false,
+        });
+        return;
+      }
       if (!computeMeshWorldBox(mesh, box)) return;
 
       box.getSize(sizeVec);
@@ -463,7 +530,7 @@ export function optimizeKyivScene(
     if ((mat as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial) return;
     const std = mat as THREE.MeshStandardMaterial;
     if (std.transparent) return;
-    if (std.emissiveIntensity !== 0 || std.emissiveMap) return;
+    if (std.emissiveIntensity !== 0 || std.emissiveMap || std.userData[MUTABLE_MAT_FLAG]) return;
     if (hasDynamicAncestor(mesh)) return;
     // Skip very high-metalness hero items so chrome/gold keeps decent shading even in mobile fallback
     if (std.metalness >= 0.72) return;
@@ -474,6 +541,7 @@ export function optimizeKyivScene(
   let lastCullX = Infinity;
   let lastCullY = Infinity;
   let lastCullZ = Infinity;
+  const livePos = new THREE.Vector3();
 
   const applyFastShaderMode = (enabled: boolean) => {
     if (enabled === fastShaderApplied) return;
@@ -517,9 +585,31 @@ export function optimizeKyivScene(
 
     for (let i = 0; i < cullingEntries.length; i++) {
       const e = cullingEntries[i];
-      const dx = e.cx - px;
-      const dz = e.cz - pz;
-      const dy = e.cy - py;
+      let ex = e.cx;
+      let ey = e.cy;
+      let ez = e.cz;
+      if (e.isDynamicDetail) {
+        // Skip dynamic items already intentionally hidden by their own update() loop
+        if (!e.culledByOpt && !e.mesh.visible) continue;
+        // Skip updating world position if parent chain is hidden
+        let p = e.mesh.parent;
+        let parentHidden = false;
+        while (p) {
+          if (!p.visible) {
+            parentHidden = true;
+            break;
+          }
+          p = p.parent;
+        }
+        if (parentHidden) continue;
+        e.mesh.getWorldPosition(livePos);
+        ex = livePos.x;
+        ey = livePos.y;
+        ez = livePos.z;
+      }
+      const dx = ex - px;
+      const dz = ez - pz;
+      const dy = ey - py;
       // For low batched tiles & aerial view, evaluate horizontal distance so high flight
       // still sees the city directly beneath and across the horizon cleanly.
       const distSq = e.isBatchedLowTile ? dx * dx + dz * dz : dx * dx + dy * dy + dz * dz;
@@ -530,7 +620,17 @@ export function optimizeKyivScene(
       const hideDist = showDist + e.hysteresis;
       const hideDistSq = hideDist * hideDist;
 
-      if (e.visible && distSq > hideDistSq) {
+      if (e.isDynamicDetail) {
+        if (!e.culledByOpt && distSq > hideDistSq) {
+          e.culledByOpt = true;
+          e.visible = false;
+          e.mesh.visible = false;
+        } else if (e.culledByOpt && distSq < showDistSq) {
+          e.culledByOpt = false;
+          e.visible = true;
+          e.mesh.visible = true;
+        }
+      } else if (e.visible && distSq > hideDistSq) {
         e.visible = false;
         e.mesh.visible = false;
       } else if (!e.visible && distSq < showDistSq) {

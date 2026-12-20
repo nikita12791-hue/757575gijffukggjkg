@@ -4,7 +4,7 @@ import type { BoxCollider } from './worldTerrain';
 import type { ShopZone } from './kyivLandmarks';
 import type { BenchSpot, SharedArchitectureMats } from './maidanAndAndriivskyi';
 import { createNpcPerson } from './faceBuilder';
-import { markDynamic } from './sceneOptimizer';
+import { markDynamic, markMutableMaterial } from './sceneOptimizer';
 
 export interface KyivExtensionsRig {
   isNearHotelLift: (pos: THREE.Vector3) => boolean;
@@ -1275,6 +1275,7 @@ export function buildKyivExtensions(
       metalness: 0.3,
     }),
   );
+  markMutableMaterial(fountainWaterMat);
   const fountainJets: THREE.Mesh[] = [];
   [[-16.5, -210], [0.5, -210]].forEach(([fx, fz]) => {
     const basin = new THREE.Mesh(track(new THREE.CylinderGeometry(2.6, 2.9, 0.65, 20)), graniteMat);

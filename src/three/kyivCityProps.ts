@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { KyivTextureLibrary } from './textures';
+import { markMutableMaterial } from './sceneOptimizer';
 
 export interface CityPropsParams {
   grp: THREE.Group;
@@ -90,6 +91,7 @@ export function buildKyivCityProps(params: CityPropsParams): CityPropsHandle {
     const red = makeMat({ color: 0x7f1d1d, emissive: 0xef4444, emissiveIntensity: 0.15, roughness: 0.25 });
     const yellow = makeMat({ color: 0x78350f, emissive: 0xfacc15, emissiveIntensity: 0.1, roughness: 0.25 });
     const green = makeMat({ color: 0x14532d, emissive: 0x22c55e, emissiveIntensity: 0.15, roughness: 0.25 });
+    markMutableMaterial(red, yellow, green);
 
     const rF = new THREE.Mesh(lensGeo, red);
     rF.position.set(2.0, 4.82, 0.215);

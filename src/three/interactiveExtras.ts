@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { KyivTextureLibrary } from './textures';
 import type { BenchSpot, SharedArchitectureMats } from './maidanAndAndriivskyi';
 import { createNpcPerson } from './faceBuilder';
+import { markDynamic } from './sceneOptimizer';
 
 export interface InteractiveExtrasRig {
   // Buses & Tram
@@ -139,6 +140,7 @@ export function buildInteractiveExtras(
       wheels.push(w);
     });
     grp.add(chassis, stripe, cabinGlass, roof, banner, intCeil, p1.group, p2.group);
+    markDynamic(grp);
     root.add(grp);
 
     const [ax, az] = busLoop[startSeg];
@@ -610,10 +612,12 @@ export function buildInteractiveExtras(
     decorGrp.visible = false;
 
     sg.add(patch, baseBall, midBall, headGrp, decorGrp);
+    markDynamic(sg);
     root.add(sg);
     snowmen.push({ x: sx, z: sz, stage: 0, baseBall, midBall, headGrp, decorGrp });
   });
 
+  markDynamic(tramGrp, smGrp, sparkInst, shipVesselGroup);
   scene.add(root);
 
   const _tmpVec = new THREE.Vector3();

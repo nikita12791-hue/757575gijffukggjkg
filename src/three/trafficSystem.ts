@@ -3,6 +3,7 @@ import type { KyivTextureLibrary } from './textures';
 import { attachFaceDetails } from './faceBuilder';
 import { bridgeHeightAt, groundHeightAt } from './worldTerrain';
 import { getSyncedTrafficLight } from './kyivLivingCityUpgrade';
+import { isLikelyMobileDevice } from '../types/scene';
 
 interface TrafficCar {
   group: THREE.Group;
@@ -2506,9 +2507,16 @@ export function createKyivPopulation(
       const refPos = viewPos ?? playerPos;
       const isPlayerGroundedView = !viewPos || viewPos === playerPos;
       const blinkerOn = Math.floor(elapsedSec * 3.0) % 2 === 0;
+      const isMobileTraffic = isLikelyMobileDevice();
+      const maxCarProxyDistSq = isMobileTraffic ? 680 * 680 : 1250 * 1250;
+      const maxPedProxyDistSq = isMobileTraffic ? 340 * 340 : 780 * 780;
       // Update Traffic Cars along exact lane segments
       for (let i = 0; i < trafficCars.length; i++) {
         const c = trafficCars[i];
+        const preDx = c.x - refPos.x;
+        const preDz = c.z - refPos.z;
+        const preDistSq = preDx * preDx + preDz * preDz;
+        const nearSim = preDistSq < 140 * 140;
         const segLen = c.segLengths[c.segIdx];
         const [ax, az] = c.waypoints[c.segIdx];
         const [bx, bz] = c.waypoints[(c.segIdx + 1) % c.waypoints.length];
@@ -2533,8 +2541,10 @@ export function createKyivPopulation(
           return forwardProj > 0.6 && forwardProj < minGap && lateralProj < latGap;
         };
 
-        // 1. Player car / pedestrian blocking (honk when pedestrian steps right into lane!)
-        if (checkAhead(playerCarPos.x, playerCarPos.z, c.isBus ? 8.5 : 7.0, 2.2)) {
+        // Skip expensive O(N^2) car-to-car & crosswalk checks for distant traffic (>140m from camera)
+        if (!nearSim) {
+          // keep cruising smoothly at maxSpeed
+        } else if (checkAhead(playerCarPos.x, playerCarPos.z, c.isBus ? 8.5 : 7.0, 2.2)) {
           desiredSpeed = 0;
         } else if (isPlayerGroundedView && playerPos.y < 1.5 && checkAhead(playerPos.x, playerPos.z, 7.5, 2.0)) {
           desiredSpeed = 0;
@@ -2622,8 +2632,8 @@ export function createKyivPopulation(
         const cdx = c.x - refPos.x;
         const cdz = c.z - refPos.z;
         const carDistSq = cdx * cdx + cdz * cdz;
-        const carDetailed = carDistSq < 62 * 62;
-        const carProxy = !carDetailed && carDistSq < 1250 * 1250;
+        const carDetailed = carDistSq < (isMobileTraffic ? 48 * 48 : 62 * 62);
+        const carProxy = !carDetailed && carDistSq < maxCarProxyDistSq;
         c.group.visible = carDetailed;
         if (carDetailed) {
           c.group.position.set(c.x, cy, c.z);
@@ -2721,18 +2731,21 @@ export function createKyivPopulation(
         const fz = -Math.cos(p.heading);
         p.x += fx * p.speed * dt;
         p.z += fz * p.speed * dt;
-        const onSlope =
-          (p.x < -31 && p.z >= 56 && p.z <= 80) ||
-          (p.x < -43 && p.z >= -226 && p.z <= -204);
-        const py = onSlope
-          ? groundHeightAt(p.x, p.z, p.y)
-          : trafficSurfaceY(p.x, p.z, p.y);
-
         const pdx = p.x - refPos.x;
         const pdz = p.z - refPos.z;
         const pDistSq = pdx * pdx + pdz * pdz;
-        const pedDetailed = pDistSq < 38 * 38;
-        const pedProxy = !pedDetailed && pDistSq < 780 * 780;
+        const onSlope =
+          pDistSq < 160 * 160 &&
+          ((p.x < -31 && p.z >= 56 && p.z <= 80) ||
+            (p.x < -43 && p.z >= -226 && p.z <= -204));
+        const py = onSlope
+          ? groundHeightAt(p.x, p.z, p.y)
+          : pDistSq < 160 * 160
+            ? trafficSurfaceY(p.x, p.z, p.y)
+            : p.y;
+
+        const pedDetailed = pDistSq < (isMobileTraffic ? 30 * 30 : 38 * 38);
+        const pedProxy = !pedDetailed && pDistSq < maxPedProxyDistSq;
         p.group.visible = pedDetailed;
         if (pedDetailed) {
           p.group.position.set(p.x, py, p.z);

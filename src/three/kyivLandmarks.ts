@@ -41,7 +41,7 @@ import {
   buildKyivNewPlaces,
   type NewPlacesHandle,
 } from './kyivNewPlaces';
-import { markDynamic } from './sceneOptimizer';
+import { markDynamic, markMutableMaterial } from './sceneOptimizer';
 import { isLikelyMobileDevice } from '../types/scene';
 import {
   buildRainbowJkAndVasylkivska,
@@ -1971,6 +1971,7 @@ export function buildKyivLandmarks(
       roughness: 0.2,
     }),
   );
+  markMutableMaterial(planDomeMat, planStarMat, planSunMat);
   const planetEarthMat = track(
     new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.55, roughness: 0.4 }),
   );

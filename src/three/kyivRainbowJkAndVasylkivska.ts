@@ -3,7 +3,7 @@ import type { KyivTextureLibrary } from './textures';
 import type { BoxCollider } from './worldTerrain';
 import type { ShopZone } from './kyivLandmarks';
 import type { BenchSpot, SharedArchitectureMats } from './maidanAndAndriivskyi';
-import { markDynamic } from './sceneOptimizer';
+import { markDynamic, markMutableMaterial } from './sceneOptimizer';
 
 export const RAINBOW_JK_CENTER_X = -126;
 export const RAINBOW_JK_CENTER_Z = -806;
@@ -754,6 +754,7 @@ export function buildRainbowJkAndVasylkivska(
       );
       aptTvMat = tvScreenMat;
       aptHearthMat = hearthMat;
+      markMutableMaterial(tvScreenMat, hearthMat);
       const tvScreen = new THREE.Mesh(
         track(new THREE.BoxGeometry(2.8, 1.5, 0.1)),
         tvScreenMat,
