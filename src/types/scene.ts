@@ -223,6 +223,16 @@ export interface GameSettings {
   graphicsQuality: GraphicsQuality;
   shadowsEnabled: boolean;
   dynamicResolution: boolean;
+  /** Manual camera draw distance in meters (250..1400). */
+  drawDistance: number;
+  /** Multiplier for distance culling of props, sprites, and small dynamic details (0.35..1.4). */
+  detailDistanceMult: number;
+  /** Manual render pixel ratio scale (0.5..1.25). */
+  resolutionScale: number;
+  /** Toggle PMREM environment reflections on PBR surfaces (big mobile GPU lever). */
+  reflectionsEnabled: boolean;
+  /** Toggle atmospheric winter horizon fog. */
+  fogEnabled: boolean;
   snowDensity: SnowDensityMode;
   cameraSensitivity: number;
   walkSpeedMult: number;
@@ -248,6 +258,11 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   graphicsQuality: 'high',
   shadowsEnabled: true,
   dynamicResolution: false,
+  drawDistance: 1000,
+  detailDistanceMult: 1.0,
+  resolutionScale: 1.25,
+  reflectionsEnabled: true,
+  fogEnabled: true,
   snowDensity: 'normal',
   cameraSensitivity: 1.0,
   walkSpeedMult: 1.0,
@@ -267,6 +282,11 @@ export function getDefaultSettingsForDevice(): GameSettings {
       graphicsQuality: 'medium',
       shadowsEnabled: false,
       dynamicResolution: false,
+      drawDistance: 750,
+      detailDistanceMult: 0.85,
+      resolutionScale: 1.0,
+      reflectionsEnabled: true,
+      fogEnabled: true,
       snowDensity: 'normal',
     };
   }

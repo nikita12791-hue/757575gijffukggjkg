@@ -47,6 +47,8 @@ function loadInitialSettings(): GameSettings {
       }
       return upgraded;
     }
+    const clampNum = (v: unknown, min: number, max: number, fallback: number): number =>
+      typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
     return {
       ...defaults,
       ...parsed,
@@ -56,6 +58,17 @@ function loadInitialSettings(): GameSettings {
         parsed.graphicsQuality === 'high'
           ? parsed.graphicsQuality
           : defaults.graphicsQuality,
+      drawDistance: clampNum(parsed.drawDistance, 250, 1400, defaults.drawDistance),
+      detailDistanceMult: clampNum(parsed.detailDistanceMult, 0.35, 1.4, defaults.detailDistanceMult),
+      resolutionScale: clampNum(parsed.resolutionScale, 0.5, 1.25, defaults.resolutionScale),
+      reflectionsEnabled:
+        typeof parsed.reflectionsEnabled === 'boolean'
+          ? parsed.reflectionsEnabled
+          : defaults.reflectionsEnabled,
+      fogEnabled:
+        typeof parsed.fogEnabled === 'boolean'
+          ? parsed.fogEnabled
+          : defaults.fogEnabled,
     };
   } catch {
     return defaults;
@@ -353,7 +366,7 @@ const DRONE_FORMATIONS: { id: DroneShowShape; label: string }[] = [
 
 export default function App() {
   const [hud, setHud] = useState<SceneHudState>(INITIAL_HUD);
-  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('dusk');
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('day');
   const [perspective, setPerspective] = useState<CameraPerspective>('third');
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [settings, setSettings] = useState<GameSettings>(loadInitialSettings);

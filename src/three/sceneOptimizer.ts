@@ -57,6 +57,7 @@ export interface SceneOptimizerHandle {
   culledCandidateCount: number;
   update: (cameraPos: THREE.Vector3) => void;
   setQualityTier: (tier: OptimizerQualityTier) => void;
+  setDetailScale: (mult: number) => void;
   dispose: () => void;
 }
 
@@ -79,6 +80,8 @@ export interface OptimizeSceneOptions {
   ignoreShadowSplit?: boolean;
   /** Quantize PBR roughness/metalness/envMapIntensity in merge keys so nearly identical static materials share one batch. */
   quantizePbr?: boolean;
+  /** Merge untextured opaque solid-color static meshes into shared vertex-color batches (huge draw-call reduction, zero visual loss). */
+  mergeVertexColors?: boolean;
 }
 
 interface BucketEntry {
@@ -86,6 +89,7 @@ interface BucketEntry {
   castShadow: boolean;
   receiveShadow: boolean;
   isAlwaysVisibleTile: boolean;
+  useVertexColor: boolean;
   meshes: THREE.Mesh[];
 }
 
@@ -101,7 +105,10 @@ function computeMeshWorldBox(mesh: THREE.Mesh, outBox: THREE.Box3): boolean {
   return !outBox.isEmpty();
 }
 
-function normalizeForMerge(mesh: THREE.Mesh): THREE.BufferGeometry | null {
+function normalizeForMerge(
+  mesh: THREE.Mesh,
+  bakeColor: THREE.Color | null = null,
+): THREE.BufferGeometry | null {
   const src = mesh.geometry;
   if (!src || !src.attributes.position) return null;
 
@@ -116,12 +123,26 @@ function normalizeForMerge(mesh: THREE.Mesh): THREE.BufferGeometry | null {
   if (!geo.attributes.normal) {
     geo.computeVertexNormals();
   }
-  // Ensure consistent attribute set across merged geometries: keep position, normal, uv (add zero uv if missing)
+  // Ensure consistent attribute set across merged geometries: keep position, normal, uv (+ optional vertex color)
   const posCount = geo.attributes.position.count;
   if (!geo.attributes.uv) {
     geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(posCount * 2), 2));
   }
   const keep = new Set(['position', 'normal', 'uv']);
+  if (bakeColor) {
+    const colors = new Float32Array(posCount * 3);
+    const cr = bakeColor.r;
+    const cg = bakeColor.g;
+    const cb = bakeColor.b;
+    for (let i = 0; i < posCount; i++) {
+      const idx = i * 3;
+      colors[idx] = cr;
+      colors[idx + 1] = cg;
+      colors[idx + 2] = cb;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    keep.add('color');
+  }
   for (const name of Object.keys(geo.attributes)) {
     if (!keep.has(name)) {
       geo.deleteAttribute(name);
@@ -152,7 +173,42 @@ function canBatchMesh(mesh: THREE.Mesh, maxDim: number, maxSizeForTile: number):
   return true;
 }
 
-function getMaterialMergeKey(mat: THREE.Material, quantizePbr = false): string {
+function canMergeAsVertexColor(mat: THREE.Material): boolean {
+  if (mat.userData[MUTABLE_MAT_FLAG]) return false;
+  if (mat.transparent || mat.alphaTest > 0) return false;
+  if ((mat as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial) return false;
+  if ((mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+    const std = mat as THREE.MeshStandardMaterial;
+    if (std.vertexColors || std.wireframe) return false;
+    if (
+      std.map ||
+      std.emissiveMap ||
+      std.bumpMap ||
+      std.normalMap ||
+      std.roughnessMap ||
+      std.metalnessMap ||
+      std.aoMap
+    ) {
+      return false;
+    }
+    if (std.emissiveIntensity !== 0 && (std.emissive.r > 0 || std.emissive.g > 0 || std.emissive.b > 0)) {
+      return false;
+    }
+    return true;
+  }
+  if ((mat as THREE.MeshBasicMaterial).isMeshBasicMaterial) {
+    const b = mat as THREE.MeshBasicMaterial;
+    if (b.vertexColors || b.wireframe || b.map) return false;
+    return true;
+  }
+  return false;
+}
+
+function getMaterialMergeKey(
+  mat: THREE.Material,
+  quantizePbr = false,
+  useVertexColor = false,
+): string {
   if (mat.userData[MUTABLE_MAT_FLAG]) return `u:${mat.uuid}`;
   if (mat.transparent || mat.alphaTest > 0) return `u:${mat.uuid}`;
   if ((mat as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial) return `u:${mat.uuid}`;
@@ -170,8 +226,8 @@ function getMaterialMergeKey(mat: THREE.Material, quantizePbr = false): string {
     const bs = std.bumpMap ? Math.round(std.bumpScale * 1000) : 0;
     const ns = std.normalMap ? `${Math.round(std.normalScale.x * 100)},${Math.round(std.normalScale.y * 100)}` : '0';
     return [
-      'std',
-      std.color.getHexString(),
+      useVertexColor ? 'stdvc' : 'std',
+      useVertexColor ? 'vc' : std.color.getHexString(),
       eHex,
       ei,
       r,
@@ -195,8 +251,8 @@ function getMaterialMergeKey(mat: THREE.Material, quantizePbr = false): string {
     const b = mat as THREE.MeshBasicMaterial;
     if (b.vertexColors) return `u:${mat.uuid}`;
     return [
-      'bas',
-      b.color.getHexString(),
+      useVertexColor ? 'basvc' : 'bas',
+      useVertexColor ? 'vc' : b.color.getHexString(),
       b.side,
       b.wireframe ? 1 : 0,
       b.polygonOffset ? `${b.polygonOffsetFactor},${b.polygonOffsetUnits}` : '0',
@@ -259,6 +315,7 @@ export function optimizeKyivScene(
   const batchGroup = new THREE.Group();
   batchGroup.name = 'StaticBatchedWorld';
   const createdGeometries: THREE.BufferGeometry[] = [];
+  const createdMaterials: THREE.Material[] = [];
   const buckets = new Map<string, BucketEntry>();
   const cullingEntries: CullingEntry[] = [];
   let mergedSourceCount = 0;
@@ -281,7 +338,8 @@ export function optimizeKyivScene(
       const tx = Math.floor(centerVec.x / tileSize);
       const tz = Math.floor(centerVec.z / tileSize);
       const mat = mesh.material as THREE.Material;
-      const matKey = getMaterialMergeKey(mat, options.quantizePbr);
+      const useVertexColor = Boolean(options.mergeVertexColors && canMergeAsVertexColor(mat));
+      const matKey = getMaterialMergeKey(mat, options.quantizePbr, useVertexColor);
       const shadowKey = options.ignoreShadowSplit
         ? 's'
         : `${mesh.castShadow ? 1 : 0}|${mesh.receiveShadow ? 1 : 0}`;
@@ -293,6 +351,7 @@ export function optimizeKyivScene(
           castShadow: mesh.castShadow,
           receiveShadow: mesh.receiveShadow,
           isAlwaysVisibleTile: isAlwaysVisibleRoot,
+          useVertexColor,
           meshes: [],
         };
         buckets.set(key, bucket);
@@ -311,7 +370,10 @@ export function optimizeKyivScene(
     const mergedOriginals: THREE.Mesh[] = [];
     for (let i = 0; i < bucket.meshes.length; i++) {
       const m = bucket.meshes[i];
-      const g = normalizeForMerge(m);
+      const bakeCol = bucket.useVertexColor
+        ? (m.material as THREE.MeshStandardMaterial | THREE.MeshBasicMaterial).color
+        : null;
+      const g = normalizeForMerge(m, bakeCol);
       if (!g) continue;
       geos.push(g);
       mergedOriginals.push(m);
@@ -330,7 +392,16 @@ export function optimizeKyivScene(
     merged.computeBoundingBox();
     createdGeometries.push(merged);
 
-    const batchedMesh = new THREE.Mesh(merged, bucket.material);
+    let batchMat = bucket.material;
+    if (bucket.useVertexColor) {
+      const cloned = bucket.material.clone() as THREE.MeshStandardMaterial | THREE.MeshBasicMaterial;
+      cloned.color.setHex(0xffffff);
+      cloned.vertexColors = true;
+      createdMaterials.push(cloned);
+      batchMat = cloned;
+    }
+
+    const batchedMesh = new THREE.Mesh(merged, batchMat);
     batchedMesh.castShadow = bucket.castShadow;
     batchedMesh.receiveShadow = bucket.receiveShadow;
     batchedMesh.matrixAutoUpdate = false;
@@ -382,19 +453,22 @@ export function optimizeKyivScene(
     if (!rootObj) continue;
 
     rootObj.traverse((obj) => {
-      // Distance-cull non-dynamic sprites (lamp halos, steam puffs) to eliminate far-field additive overdraw
+      // Distance-cull sprites (lamp halos, steam puffs, smoke) to eliminate far-field additive overdraw
       if ((obj as THREE.Sprite).isSprite) {
-        if (!obj.visible || hasDynamicAncestor(obj)) return;
+        if (!obj.visible) return;
+        const isDynSprite = hasDynamicAncestor(obj);
         obj.getWorldPosition(centerVec);
         cullingEntries.push({
           mesh: obj,
           cx: centerVec.x,
           cy: centerVec.y,
           cz: centerVec.z,
-          groundShowDist: 120,
-          aerialShowDist: 95,
+          groundShowDist: isDynSprite ? 105 : 120,
+          aerialShowDist: isDynSprite ? 85 : 95,
           hysteresis: 20,
           visible: true,
+          isDynamicDetail: isDynSprite,
+          culledByOpt: false,
         });
         return;
       }
@@ -408,21 +482,23 @@ export function optimizeKyivScene(
         return;
       }
       if (hasDynamicAncestor(mesh)) {
-        // Safely distance-cull tiny sub-pixel parts (<1.05m) inside dynamic groups (hands, eyes, cabin trims, small wheels).
-        // Larger moving bodies (cars, cabins, gondolas, NPC torsos, boats, planes) always remain visible!
+        // Safely distance-cull small sub-pixel parts (<=2.35m) inside dynamic groups beyond visible detail range.
+        // Larger moving bodies (cars, cabins, buses, boats, planes, towers) always remain visible!
         if (!computeMeshWorldBox(mesh, box)) return;
         box.getSize(sizeVec);
         const maxDim = Math.max(sizeVec.x, sizeVec.y, sizeVec.z);
-        if (maxDim <= 0 || maxDim > 1.05) return;
+        if (maxDim <= 0 || maxDim > 2.35) return;
         box.getCenter(centerVec);
+        const groundShowDist = maxDim < 0.45 ? 65 : maxDim <= 1.05 ? 115 : 205;
+        const aerialShowDist = maxDim < 0.45 ? 50 : maxDim <= 1.05 ? 95 : 185;
         cullingEntries.push({
           mesh,
           cx: centerVec.x,
           cy: centerVec.y,
           cz: centerVec.z,
-          groundShowDist: maxDim < 0.45 ? 65 : 115,
-          aerialShowDist: maxDim < 0.45 ? 50 : 95,
-          hysteresis: 14,
+          groundShowDist,
+          aerialShowDist,
+          hysteresis: 18,
           visible: true,
           isDynamicDetail: true,
           culledByOpt: false,
@@ -552,11 +628,22 @@ export function optimizeKyivScene(
     }
   };
 
+  let detailDistanceMult = 1.0;
+
   const setQualityTier = (tier: OptimizerQualityTier) => {
     activeTier = tier;
     const cfg = getTierScales(tier);
     applyFastShaderMode(cfg.fastShader);
     // Force immediate re-evaluation of distance culling with the new tier scale
+    lastCullX = Infinity;
+    lastCullY = Infinity;
+    lastCullZ = Infinity;
+  };
+
+  const setDetailScale = (mult: number) => {
+    const clamped = Math.max(0.35, Math.min(1.4, Number.isFinite(mult) ? mult : 1.0));
+    if (Math.abs(clamped - detailDistanceMult) < 0.005) return;
+    detailDistanceMult = clamped;
     lastCullX = Infinity;
     lastCullY = Infinity;
     lastCullZ = Infinity;
@@ -613,8 +700,8 @@ export function optimizeKyivScene(
       // For low batched tiles & aerial view, evaluate horizontal distance so high flight
       // still sees the city directly beneath and across the horizon cleanly.
       const distSq = e.isBatchedLowTile ? dx * dx + dz * dz : dx * dx + dy * dy + dz * dz;
-      const gDist = e.groundShowDist * tierScale.ground;
-      const aDist = e.aerialShowDist * tierScale.aerial;
+      const gDist = e.groundShowDist * tierScale.ground * detailDistanceMult;
+      const aDist = e.aerialShowDist * tierScale.aerial * detailDistanceMult;
       const showDist = gDist + (aDist - gDist) * aerialBlend;
       const showDistSq = showDist * showDist;
       const hideDist = showDist + e.hysteresis;
@@ -655,6 +742,10 @@ export function optimizeKyivScene(
       createdGeometries[i].dispose();
     }
     createdGeometries.length = 0;
+    for (let i = 0; i < createdMaterials.length; i++) {
+      createdMaterials[i].dispose();
+    }
+    createdMaterials.length = 0;
   };
 
   return {
@@ -663,6 +754,7 @@ export function optimizeKyivScene(
     culledCandidateCount: cullingEntries.length,
     update,
     setQualityTier,
+    setDetailScale,
     dispose,
   };
 }

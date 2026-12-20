@@ -227,17 +227,17 @@ const _planeEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 const _planeQuat = new THREE.Quaternion();
 const _planeCamOff = new THREE.Vector3();
 const _planeLookOff = new THREE.Vector3();
-const _morningSky = new THREE.Color(0xf6c9a8);
-const _duskSky = new THREE.Color(0xd97366);
+const _morningSky = new THREE.Color(0xbfd4ea);
+const _duskSky = new THREE.Color(0x6178a3);
 const _daySky = new THREE.Color(0xb4cde3);
 const _nightSky = new THREE.Color(0x060b18);
-const _currentSky = new THREE.Color(0xd97366);
-const _duskKeyColor = new THREE.Color(0xffaa63);
+const _currentSky = new THREE.Color(0xb4cde3);
+const _duskKeyColor = new THREE.Color(0xffc994);
 const _dayKeyColor = new THREE.Color(0xfff1dc);
-const _morningKeyColor = new THREE.Color(0xffd4ab);
+const _morningKeyColor = new THREE.Color(0xffdfc0);
 const _nightKeyColor = new THREE.Color(0x8bb0e8);
-const _duskHemiSky = new THREE.Color(0xc96c8e);
-const _duskHemiGround = new THREE.Color(0x3a2b3e);
+const _duskHemiSky = new THREE.Color(0x7fa0d4);
+const _duskHemiGround = new THREE.Color(0x2b3648);
 const _defaultHemiSky = new THREE.Color(0x8bb6e8);
 const _defaultHemiGround = new THREE.Color(0x243247);
 
@@ -605,11 +605,7 @@ export function KyivViewport({
     const height = container.clientHeight || window.innerHeight;
     const startPr = isSoftwareGl
       ? 1
-      : initialQuality === 'low'
-        ? 0.85
-        : initialQuality === 'medium'
-          ? 1.0
-          : Math.min(window.devicePixelRatio, 1.25);
+      : Math.max(0.5, Math.min(1.25, settingsRef.current.resolutionScale));
 
     renderer.setSize(width, height);
     renderer.setPixelRatio(startPr);
@@ -628,7 +624,15 @@ export function KyivViewport({
     container.appendChild(canvas);
 
     const scene = new THREE.Scene();
-    _currentSky.copy(timeOfDayRef.current === 'day' ? _daySky : _duskSky);
+    _currentSky.copy(
+      timeOfDayRef.current === 'morning'
+        ? _morningSky
+        : timeOfDayRef.current === 'day'
+          ? _daySky
+          : timeOfDayRef.current === 'night'
+            ? _nightSky
+            : _duskSky,
+    );
     scene.background = _currentSky;
     scene.fog = new THREE.FogExp2(_currentSky.getHex(), 0.0052);
 
@@ -642,7 +646,7 @@ export function KyivViewport({
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
     const envTex = pmremGenerator.fromScene(roomEnv, 0.04).texture;
-    scene.environment = initialLowCost ? null : envTex;
+    scene.environment = initialLowCost || !settingsRef.current.reflectionsEnabled ? null : envTex;
     roomEnv.dispose();
     pmremGenerator.dispose();
 
@@ -781,6 +785,7 @@ export function KyivViewport({
       initialQualityTier: initialQuality,
       ignoreShadowSplit: !settingsRef.current.shadowsEnabled,
       quantizePbr: isMobileDevice || initialLowCost,
+      mergeVertexColors: true,
     });
     let lastShadowSnapX = Infinity;
     let lastShadowSnapZ = Infinity;
@@ -1206,24 +1211,21 @@ export function KyivViewport({
     };
     const APT_THEMES: ApartmentDecorTheme[] = ['classic', 'golden', 'neon'];
     let smoothedFps = 60;
+    let fpsFrameCount = 0;
+    let fpsWindowStartMs = performance.now();
     let lastSaveAtMs = performance.now();
 
-    const getBasePixelRatio = (q: GameSettings['graphicsQuality']): number =>
-      isSoftwareGl
-        ? 1
-        : q === 'low'
-          ? 0.85
-          : q === 'medium'
-            ? 1.0
-            : Math.min(window.devicePixelRatio, 1.25);
+    const getBasePixelRatio = (s: GameSettings): number =>
+      isSoftwareGl ? 1 : Math.max(0.5, Math.min(1.25, s.resolutionScale));
 
     const applyRuntimeSettings = (s: GameSettings) => {
       const lowCostTier = s.graphicsQuality === 'low';
-      const targetPr = getBasePixelRatio(s.graphicsQuality);
+      const targetPr = getBasePixelRatio(s);
       drsPixelRatio = targetPr;
       drsCheckAccum = 0;
       renderer.setPixelRatio(targetPr);
-      scene.environment = lowCostTier ? null : envTex;
+      scene.environment = lowCostTier || !s.reflectionsEnabled ? null : envTex;
+      sceneOpt.setDetailScale(s.detailDistanceMult);
       sceneOpt.setQualityTier(s.graphicsQuality);
 
       const wantShadows = !isSoftwareGl && s.shadowsEnabled;
@@ -4445,9 +4447,18 @@ export function KyivViewport({
     function tick() {
       if (disposed || contextLost) return;
       try {
-      const dt = Math.min(clock.getDelta(), 0.08);
-      if (dt > 0.001) {
-        smoothedFps = smoothedFps * 0.92 + (1 / dt) * 0.08;
+      const rawDt = clock.getDelta();
+      const dt = Math.min(rawDt, 0.08);
+      fpsFrameCount += 1;
+      const fpsNowMs = performance.now();
+      const fpsElapsedMs = fpsNowMs - fpsWindowStartMs;
+      if (fpsElapsedMs >= 500) {
+        const measuredFps = (fpsFrameCount * 1000) / fpsElapsedMs;
+        if (fpsElapsedMs < 2500) {
+          smoothedFps = measuredFps;
+        }
+        fpsFrameCount = 0;
+        fpsWindowStartMs = fpsNowMs;
       }
       elapsedTotal += dt;
       if (performance.now() - lastSaveAtMs > 4000) {
@@ -5215,14 +5226,17 @@ export function KyivViewport({
       const curQualityNow = settingsRef.current.graphicsQuality;
       const isLowCostNow = curQualityNow === 'low';
       const isMediumNow = curQualityNow === 'medium';
-      const targetFog =
-        usingTelescope || isFlyingPlane || archZiplineTimer > 0 || isParachuting || isFlyingBalloon
+      const curDrawDist = settingsRef.current.drawDistance;
+      const distFogBoost = curDrawDist < 650 ? (650 / Math.max(250, curDrawDist)) * 0.72 : 1.0;
+      const targetFog = !settingsRef.current.fogEnabled
+        ? 0.0
+        : usingTelescope || isFlyingPlane || archZiplineTimer > 0 || isParachuting || isFlyingBalloon
           ? 0.0008
-          : altitudeRefY > 14
+          : (altitudeRefY > 14
             ? (isLowCostNow || (isMobileDevice && isMediumNow)) && altitudeRefY < 32
               ? Math.max(0.0024, baseFog * (1 - altitudeRefY / 165))
               : Math.max(0.0014, baseFog * (1 - altitudeRefY / 145))
-            : baseFog;
+            : baseFog) * Math.max(1.0, distFogBoost);
       if (scene.fog instanceof THREE.FogExp2) {
         scene.fog.color.copy(_currentSky);
         scene.fog.density = THREE.MathUtils.damp(
@@ -6344,13 +6358,12 @@ export function KyivViewport({
             : 62;
       const isFlyingView =
         usingTelescope || isFlyingPlane || isFlyingHeli || isFlyingBalloon || isParachuting || archZiplineTimer > 0 || (isDroneMode && dronePos.y > 55);
-      const targetFar = isFlyingView
-        ? (isLowCostNow ? 1650 : isMediumNow ? 1900 : 2400)
-        : isLowCostNow
-          ? (altitudeRefY >= 16 ? 700 : 620)
-          : isMediumNow
-            ? (altitudeRefY >= 16 ? (isMobileDevice ? 860 : 1020) : 720)
-            : (altitudeRefY >= 16 ? 1150 : 920);
+      const userDrawDist = Math.max(250, Math.min(1400, settingsRef.current.drawDistance));
+      const targetFar = usingTelescope
+        ? Math.max(userDrawDist, 2200)
+        : isFlyingView
+          ? Math.max(userDrawDist, isLowCostNow ? 1350 : 1750)
+          : userDrawDist;
       if (Math.abs(camera.far - targetFar) > 10) {
         camera.far = targetFar;
         camera.updateProjectionMatrix();
@@ -6366,13 +6379,13 @@ export function KyivViewport({
       // 6b. Distance-based detail culling for small remaining static props
       sceneOpt.update(camera.position);
 
-      // 6c. Dynamic Resolution Scaling (DRS) when enabled by user (safe sharp floor >= 0.72)
+      // 6c. Dynamic Resolution Scaling (DRS) when enabled by user
       if (!isSoftwareGl && settingsRef.current.dynamicResolution) {
         drsCheckAccum += dt;
         if (drsCheckAccum >= 1.4) {
           drsCheckAccum = 0;
-          const minPr = 0.72;
-          const maxPr = getBasePixelRatio(curQualityNow);
+          const maxPr = getBasePixelRatio(settingsRef.current);
+          const minPr = Math.min(maxPr, 0.55);
           if (smoothedFps < 38 && drsPixelRatio > minPr + 0.01) {
             drsPixelRatio = Math.max(minPr, drsPixelRatio - 0.05);
             renderer.setPixelRatio(drsPixelRatio);

@@ -2926,16 +2926,16 @@ export function buildWorldTerrain(
 
   // 0. Atmospheric Procedural Sky Dome (Sunset Sun, Mie Halo, Clouds, Stars & Aurora)
   const skyUniforms = {
-    uTop: { value: new THREE.Color(0x1f2352) },
-    uMid: { value: new THREE.Color(0xc95b7a) },
-    uHorizon: { value: new THREE.Color(0xff9b54) },
-    uSunDir: { value: new THREE.Vector3(-0.78, 0.12, -0.61).normalize() },
-    uSunColor: { value: new THREE.Color(0xffd27a) },
-    uSunPower: { value: 1.0 },
+    uTop: { value: new THREE.Color(0x4b89c8) },
+    uMid: { value: new THREE.Color(0x8bb9e6) },
+    uHorizon: { value: new THREE.Color(0xd0e4f5) },
+    uSunDir: { value: new THREE.Vector3(0.42, 0.64, -0.64).normalize() },
+    uSunColor: { value: new THREE.Color(0xfff1cf) },
+    uSunPower: { value: 0.55 },
     uTime: { value: 0 },
-    uStars: { value: 0.25 },
-    uCloudTint: { value: new THREE.Color(0xffb58c) },
-    uCloudAlpha: { value: 0.55 },
+    uStars: { value: 0.0 },
+    uCloudTint: { value: new THREE.Color(0xeef5fc) },
+    uCloudAlpha: { value: 0.35 },
     uAurora: { value: 0.0 },
   };
   const skyMat = track(
@@ -2943,12 +2943,15 @@ export function buildWorldTerrain(
       uniforms: skyUniforms,
       side: THREE.BackSide,
       depthWrite: false,
+      depthFunc: THREE.LessEqualDepth,
       vertexShader: `
         varying vec3 vDir;
         void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
           vDir = normalize(position);
-          gl_Position = projectionMatrix * viewMatrix * wp;
+          // Strip camera translation & project to far plane so sky never clips on shorter mobile camera.far
+          mat4 rotView = mat4(mat3(viewMatrix));
+          vec4 pos = projectionMatrix * rotView * vec4(position, 1.0);
+          gl_Position = pos.xyww;
         }
       `,
       fragmentShader: `
@@ -2986,7 +2989,7 @@ export function buildWorldTerrain(
           float v = 0.0;
           float a = 0.5;
           mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
-          for (int i = 0; i < 4; i++) {
+          for (int i = 0; i < 3; i++) {
             v += a * noise(p);
             p = rot * p * 2.05 + vec2(1.7, 9.2);
             a *= 0.5;
@@ -3046,8 +3049,9 @@ export function buildWorldTerrain(
       `,
     }),
   );
-  const skyDome = new THREE.Mesh(track(new THREE.SphereGeometry(1550, 32, 20)), skyMat);
-  skyDome.position.set(0, 0, 40);
+  const skyDome = new THREE.Mesh(track(new THREE.SphereGeometry(500, 24, 16)), skyMat);
+  skyDome.frustumCulled = false;
+  skyDome.renderOrder = -1000;
   terrainGroup.add(skyDome);
 
   const moonMat = track(
@@ -4053,15 +4057,15 @@ export function buildWorldTerrain(
       cloudAlpha: 0.35,
     },
     dusk: {
-      top: new THREE.Color(0x1f2254),
-      mid: new THREE.Color(0xb84a6e),
-      hor: new THREE.Color(0xff9649),
-      sunColor: new THREE.Color(0xffcb66),
+      top: new THREE.Color(0x1b2c57),
+      mid: new THREE.Color(0x4b5f94),
+      hor: new THREE.Color(0xe6aa7a),
+      sunColor: new THREE.Color(0xffd07a),
       sunDir: new THREE.Vector3(-0.78, 0.13, -0.61).normalize(),
-      sunPower: 1.25,
-      stars: 0.22,
-      cloudTint: new THREE.Color(0xff9e7d),
-      cloudAlpha: 0.68,
+      sunPower: 1.05,
+      stars: 0.25,
+      cloudTint: new THREE.Color(0xdcc2b8),
+      cloudAlpha: 0.52,
     },
     night: {
       top: new THREE.Color(0x060b18),

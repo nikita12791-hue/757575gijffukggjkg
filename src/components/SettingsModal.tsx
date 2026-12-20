@@ -143,6 +143,10 @@ export function SettingsModal({
                         onUpdateSettings({
                           ...settings,
                           graphicsQuality: q.id,
+                          resolutionScale: q.id === 'low' ? 0.85 : q.id === 'medium' ? 1.0 : 1.25,
+                          drawDistance: q.id === 'low' ? 550 : q.id === 'medium' ? 750 : 1050,
+                          detailDistanceMult: q.id === 'low' ? 0.65 : q.id === 'medium' ? 0.85 : 1.0,
+                          reflectionsEnabled: q.id !== 'low',
                         })
                       }
                       className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
@@ -156,6 +160,108 @@ export function SettingsModal({
                     </button>
                   ))}
                 </div>
+              </div>
+
+              <div className="space-y-3.5 p-3.5 rounded-xl bg-white/5 border border-white/10">
+                <div>
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-200 mb-1">
+                    <span>Дальность прорисовки</span>
+                    <span className="font-mono text-sky-300">{settings.drawDistance} м</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={250}
+                    max={1400}
+                    step={50}
+                    value={settings.drawDistance}
+                    onChange={(e) => setField('drawDistance', Number(e.target.value))}
+                    className="w-full accent-sky-400 cursor-pointer"
+                  />
+                  <div className="flex justify-between text-[10px] text-slate-400 mt-0.5">
+                    <span>250 м (FPS+)</span>
+                    <span>1400 м (весь город)</span>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-200 mb-1">
+                    <span>Дальность деталей и мелочей</span>
+                    <span className="font-mono text-sky-300">{Math.round(settings.detailDistanceMult * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.35}
+                    max={1.4}
+                    step={0.05}
+                    value={settings.detailDistanceMult}
+                    onChange={(e) => setField('detailDistanceMult', Number(e.target.value))}
+                    className="w-full accent-sky-400 cursor-pointer"
+                  />
+                  <div className="flex justify-between text-[10px] text-slate-400 mt-0.5">
+                    <span>35% (минимум)</span>
+                    <span>140% (максимум)</span>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-200 mb-1">
+                    <span>Масштаб разрешения</span>
+                    <span className="font-mono text-sky-300">{settings.resolutionScale.toFixed(2)}x</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={1.25}
+                    step={0.05}
+                    value={settings.resolutionScale}
+                    onChange={(e) => setField('resolutionScale', Number(e.target.value))}
+                    className="w-full accent-sky-400 cursor-pointer"
+                  />
+                  <div className="flex justify-between text-[10px] text-slate-400 mt-0.5">
+                    <span>0.50x (FPS+)</span>
+                    <span>1.25x (чётко)</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between p-3.5 rounded-xl bg-white/5 border border-white/10">
+                <div>
+                  <div className="text-sm font-semibold text-white">Отражения окружения (PBR)</div>
+                  <div className="text-xs text-slate-400">
+                    Блеск стекла и металла; отключение даёт заметный прирост FPS на телефоне
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setField('reflectionsEnabled', !settings.reflectionsEnabled)}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    settings.reflectionsEnabled
+                      ? 'bg-sky-400 text-slate-950'
+                      : 'bg-white/10 text-slate-300'
+                  }`}
+                >
+                  {settings.reflectionsEnabled ? 'Включены' : 'Выключены'}
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between p-3.5 rounded-xl bg-white/5 border border-white/10">
+                <div>
+                  <div className="text-sm font-semibold text-white">Атмосферная дымка (туман)</div>
+                  <div className="text-xs text-slate-400">
+                    Мягко скрывает край дальности прорисовки зимней дымкой
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setField('fogEnabled', !settings.fogEnabled)}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    settings.fogEnabled
+                      ? 'bg-sky-400 text-slate-950'
+                      : 'bg-white/10 text-slate-300'
+                  }`}
+                >
+                  {settings.fogEnabled ? 'Включена' : 'Выключена'}
+                </button>
               </div>
 
               <div className="flex items-center justify-between p-3.5 rounded-xl bg-white/5 border border-white/10">
