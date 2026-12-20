@@ -2948,9 +2948,9 @@ export function buildWorldTerrain(
         varying vec3 vDir;
         void main() {
           vDir = normalize(position);
-          // Strip camera translation & project to far plane so sky never clips on shorter mobile camera.far
-          mat4 rotView = mat4(mat3(viewMatrix));
-          vec4 pos = projectionMatrix * rotView * vec4(position, 1.0);
+          // Pure GLSL ES 1.00: strip camera translation via w=0 and project onto far plane
+          vec3 rotPos = (viewMatrix * vec4(position, 0.0)).xyz;
+          vec4 pos = projectionMatrix * vec4(rotPos, 1.0);
           gl_Position = pos.xyww;
         }
       `,
